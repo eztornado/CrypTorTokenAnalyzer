@@ -1,4 +1,4 @@
-.PHONY: install test lint scan daemon clean
+.PHONY: install test lint scan daemon docker-build docker-up docker-down docker-logs clean
 
 install:
 	python3 -m venv .venv
@@ -17,6 +17,18 @@ scan:
 
 daemon:
 	.venv/bin/cta daemon
+
+docker-build:
+	docker build -t cryptor-token-analyzer:local .
+
+docker-up:
+	docker compose up -d --build
+
+docker-down:
+	docker compose down
+
+docker-logs:
+	docker compose logs -f app
 
 clean:
 	rm -rf .pytest_cache .ruff_cache **/__pycache__

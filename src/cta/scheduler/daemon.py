@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from cta.config import Settings
 from cta.db.models import JobRun, JobStatus
 from cta.db.session import session_scope
+from cta.health import HealthServer
 from cta.logging_setup import get_logger
 from cta.scheduler import jobs as jobs_module
 from cta.util import aware
@@ -119,20 +120,31 @@ async def daemon_loop(engine: AsyncEngine, settings: Settings, *, poll_seconds: 
             pass
 
     log.info("daemon started (jobs: %s)", ", ".join(available_jobs()))
-    while not stop.is_set():
-        now = datetime.now(UTC)
-        for name in available_jobs():
-            interval = getattr(settings, JOB_REGISTRY[name][1])
-            last = await last_run_at(engine, name)
-            if last is not None and (now - last).total_seconds() < interval:
-                continue
+    # Liveness/readiness probes for container platforms; off unless
+    # CTA_HEALTH_PORT is set (the Docker image sets it to 8000).
+    health = HealthServer(settings) if settings.health_port > 0 else None
+    if health is not None:
+        health.start()
+    try:
+        while not stop.is_set():
+            now = datetime.now(UTC)
+            for name in available_jobs():
+                interval = getattr(settings, JOB_REGISTRY[name][1])
+                # last_run_at sits inside the guard too: a transient database
+                # hiccup must never take the whole daemon down.
+                try:
+                    last = await last_run_at(engine, name)
+                    if last is not None and (now - last).total_seconds() < interval:
+                        continue
+                    stats = await run_job(engine, settings, name)
+                    log.info("[job:%s] %s", name, stats)
+                except Exception:
+                    log.error("[job:%s] failed — will retry next interval", name)
             try:
-                stats = await run_job(engine, settings, name)
-                log.info("[job:%s] %s", name, stats)
-            except Exception:
-                log.error("[job:%s] failed — will retry next interval", name)
-        try:
-            await asyncio.wait_for(stop.wait(), timeout=poll_seconds)
-        except TimeoutError:
-            continue
+                await asyncio.wait_for(stop.wait(), timeout=poll_seconds)
+            except TimeoutError:
+                continue
+    finally:
+        if health is not None:
+            health.stop()
     log.info("daemon stopped cleanly")

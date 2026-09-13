@@ -74,6 +74,49 @@ Ejecuta todos los jobs en su intervalo (descubrimiento 5 min, mercado 15 min, se
 | `cta backtest` | Estado del dataset etiquetado + walk-forward |
 | `cta jobs` | Historial de ejecuciones |
 
+## Despliegue en producción (Docker · Coolify)
+
+El repositorio trae todo lo necesario para correr dockerizado:
+
+| Pieza | Qué aporta |
+|---|---|
+| `Dockerfile` | Multi-stage (python:3.12-slim), usuario no-root, extra `postgres` incluido, `HEALTHCHECK` sobre el endpoint de salud y entrypoint que aplica el esquema antes de arrancar. |
+| `docker/entrypoint.sh` | Reintenta `cta init-db` hasta que Postgres responde (idempotente) y luego `exec` al proceso. |
+| `docker-compose.yml` | Stack de producción: `app` (daemon) + `postgres:16`, healthchecks, volúmenes nombrados y **sin puertos publicados al host** (el proxy de Coolify es quien expone). |
+| `GET /health`, `GET /ready` | Liveness y readiness (comprueba la base de datos) en `CTA_HEALTH_PORT` — lo consumen los healthchecks de Docker y Coolify. |
+
+### Desplegar en Coolify
+
+1. **New Resource → Docker Compose**, apuntando al repositorio (usa el `docker-compose.yml` de la raíz; Coolify construye la imagen de `app` y despliega `postgres` en su red).
+2. En **Environment Variables** define al menos `POSTGRES_PASSWORD` (el default `change_me_now` es solo para que compile el compose) y, opcionalmente, `CTA_COINGECKO_API_KEY`, `CTA_GITHUB_TOKEN`, `CTA_CRYPTOPANIC_API_KEY`, `CTA_CHAINS`, `CTA_INTERVAL_*`, `CTA_LOG_LEVEL`. Variables nuevas se aplican redeployando; no hace falta reconstruir nada más.
+3. Deploy. El daemon arranca, aplica el esquema y ejecuta los jobs en su intervalo. Coolify marca el contenedor sano cuando `GET /ready` responde 200 (base de datos accesible).
+4. Opcional: publica el puerto 8000 de `app` como dominio en Coolify para tener una página de estado (`/health`, `/ready`) — el daemon no sirve interfaz web.
+
+Operación desde Coolify (terminal del contenedor `app`):
+
+```bash
+cta top --limit 10
+cta inspect SOLANA
+cta jobs          # historial de ejecuciones
+```
+
+### Docker Compose sin Coolify
+
+```bash
+export POSTGRES_PASSWORD=$(openssl rand -hex 16)
+docker compose up -d --build
+docker compose logs -f app
+docker compose exec app cta top
+```
+
+Para ejecutar un job puntual en lugar del daemon, sobreescribe el comando del servicio:
+
+```bash
+docker compose run --rm app cta scan
+```
+
+La calibración de scoring viaja dentro de la imagen (`/app/config/scoring.yaml`); para ajustarla sin reconstruir, monta el volumen `./config:/app/config:ro` que está comentado en el compose.
+
 ## Modelo de datos (principios)
 
 - **Snapshots inmutables**: `market_snapshots`, `fundamental_snapshots`, `github_snapshots` son append-only. El crecimiento y la aceleración se calculan desde el histórico, nunca se sobreescriben.

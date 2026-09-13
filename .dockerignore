@@ -1,0 +1,21 @@
+# Keep secrets and dev artifacts out of the build context / image layers.
+.git
+.env
+.env.*
+!.env.example
+
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Not needed inside the image
+data/
+tests/
+docs/
+*.db
+*.sqlite3
+.parquet/

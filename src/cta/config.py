@@ -65,6 +65,10 @@ class Settings(BaseSettings):
     database_url: str = "sqlite+aiosqlite:///data/cta.db"
     data_dir: Path = PROJECT_ROOT / "data"
 
+    # --- health endpoint for container platforms (0 disables it) ---
+    health_port: int = 0
+    health_host: str = "0.0.0.0"
+
     # --- universe ---
     chains: list[str] = Field(default_factory=lambda: ["ethereum", "solana", "base", "bsc"])
 
@@ -101,17 +105,26 @@ class Settings(BaseSettings):
     news_max_projects: int = 40
     security_max_tokens: int = 150
 
+    # Optional explicit path to the scoring calibration file.
+    scoring_config: Path | None = None
+
     scoring: ScoringConfig = Field(default_factory=ScoringConfig)
 
     @model_validator(mode="after")
     def _load_scoring_yaml(self) -> Settings:
-        yaml_path = PROJECT_ROOT / "config" / "scoring.yaml"
-        if yaml_path.exists():
+        # Resolution order: explicit override → ./config (container/repo cwd)
+        # → project root (editable installs). With a wheel install PROJECT_ROOT
+        # lives inside site-packages, so the cwd copy is what ships in Docker.
+        candidates = [Path.cwd() / "config" / "scoring.yaml", PROJECT_ROOT / "config" / "scoring.yaml"]
+        if self.scoring_config is not None:
+            candidates.insert(0, Path(self.scoring_config))
+        yaml_path = next((p for p in candidates if p.is_file()), None)
+        if yaml_path is not None:
             try:
                 raw = yaml.safe_load(yaml_path.read_text()) or {}
                 self.scoring = ScoringConfig(**raw)
             except Exception as exc:  # fail fast on bad config, not mid-run
-                raise ValueError(f"Invalid config/scoring.yaml: {exc}") from exc
+                raise ValueError(f"Invalid scoring config ({yaml_path}): {exc}") from exc
         return self
 
     # --- derived ---
