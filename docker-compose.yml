@@ -1,0 +1,27 @@
+# Optional production stack (not required: SQLite mode runs standalone).
+# Usage: docker compose up -d postgres redis && CTA_DATABASE_URL=postgresql+asyncpg://cta:cta@localhost:5432/cta cta daemon
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: cta
+      POSTGRES_PASSWORD: cta
+      POSTGRES_DB: cta
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cta"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+volumes:
+  pgdata:

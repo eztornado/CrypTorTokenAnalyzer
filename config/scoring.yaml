@@ -1,0 +1,16 @@
+# Scoring calibration for CryptorTokenAnalyzer.
+# All values are STARTING points: re-fit them once labelled outcomes exist
+# (see `cta backtest`). This file is optional — delete it to use code defaults.
+
+weights:
+  fundamental: 0.24
+  market: 0.18
+  security: 0.18
+  tokenomics: 0.10
+  narrative: 0.10
+  developers: 0.10
+  onchain: 0.10
+
+security_unknown_penalty: 0.15
+conviction_min_score: 72.0
+conviction_min_confidence: 65.0
