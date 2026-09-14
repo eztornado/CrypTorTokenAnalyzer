@@ -77,12 +77,14 @@ def _run(coro_factory) -> None:
 
 
 def _latest_scores_stmt():
-    latest_id = select(func.max(ScoreRecord.id)).group_by(ScoreRecord.token_id).scalar_subquery()
+    # IN (SELECT max(id) GROUP BY token_id): the previous scalar-subquery
+    # comparison returned a single row on SQLite and would fail on Postgres.
+    latest_id = select(func.max(ScoreRecord.id)).group_by(ScoreRecord.token_id)
     return (
         select(ScoreRecord, Token, Project)
         .join(Token, ScoreRecord.token_id == Token.id)
         .join(Project, Token.project_id == Project.id)
-        .where(ScoreRecord.id == latest_id)
+        .where(ScoreRecord.id.in_(latest_id))
     )
 
 

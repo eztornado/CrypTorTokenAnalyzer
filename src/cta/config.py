@@ -69,6 +69,11 @@ class Settings(BaseSettings):
     health_port: int = 0
     health_host: str = "0.0.0.0"
 
+    # --- read-only web UI (FastAPI + SPA) ---
+    web_host: str = "0.0.0.0"
+    web_port: int = 8080
+    web_static_dir: Path | None = None
+
     # --- universe ---
     chains: list[str] = Field(default_factory=lambda: ["ethereum", "solana", "base", "bsc"])
 
@@ -128,6 +133,15 @@ class Settings(BaseSettings):
         return self
 
     # --- derived ---
+    @property
+    def web_static_resolved(self) -> Path | None:
+        """Built SPA location: explicit override → ./web/dist → repo copy."""
+        candidates: list[Path] = []
+        if self.web_static_dir is not None:
+            candidates.append(Path(self.web_static_dir))
+        candidates += [Path.cwd() / "web" / "dist", PROJECT_ROOT / "web" / "dist"]
+        return next((p for p in candidates if (p / "index.html").is_file()), None)
+
     @property
     def coingecko_base_url(self) -> str:
         return (

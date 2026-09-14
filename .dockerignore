@@ -19,3 +19,6 @@ docs/
 *.db
 *.sqlite3
 .parquet/
+# The SPA is built inside a dedicated image stage, never copied from context
+web/node_modules/
+web/dist/

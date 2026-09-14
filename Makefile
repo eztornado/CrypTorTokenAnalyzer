@@ -1,9 +1,9 @@
-.PHONY: install test lint scan daemon docker-build docker-up docker-down docker-logs clean
+.PHONY: install test lint scan daemon web-install web-dev web-build docker-build docker-up docker-down docker-logs clean
 
 install:
 	python3 -m venv .venv
 	.venv/bin/pip install -U pip
-	.venv/bin/pip install -e ".[dev]"
+	.venv/bin/pip install -e ".[dev,web]"
 	@echo "Use: .venv/bin/cta --help"
 
 test:
@@ -17,6 +17,15 @@ scan:
 
 daemon:
 	.venv/bin/cta daemon
+
+web-install:
+	cd web && npm ci
+
+web-dev:
+	.venv/bin/python -m cta.web & cd web && npm run dev
+
+web-build:
+	cd web && npm run build
 
 docker-build:
 	docker build -t cryptor-token-analyzer:local .

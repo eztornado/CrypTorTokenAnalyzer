@@ -1,0 +1,70 @@
+/*
+ * Design tokens — tema oscuro tipo terminal (fijo, sin toggle).
+ *
+ * Colores de DATOS validados con dataviz/validate_palette.js contra la
+ * superficie #11161f: serie 1 #3987e5, serie 2 #d95926 (CVD ΔE 26.8,
+ * contraste ≥3:1, PASS). Los status son la paleta fija de referencia
+ * (nunca se tematizan, nunca llevan significado solos: icono/etiqueta).
+ */
+:root {
+  color-scheme: dark;
+
+  /* superficies */
+  --page: #0a0e14;
+  --surface: #11161f;
+  --surface-2: #161c27;
+  --border: rgba(255, 255, 255, 0.08);
+  --grid: #2a3040;
+
+  /* tinta */
+  --ink: #e6edf3;
+  --ink-2: #9aa7b4;
+  --ink-3: #66707d;
+
+  /* series categóricas (orden fijo; nunca ciclar) */
+  --series-1: #3987e5; /* azul  — alpha, precio, hue secuencial */
+  --series-2: #d95926; /* naranja — risk-adjusted (2ª serie) */
+
+  /* status (fijos; siempre icono/etiqueta, nunca color solo) */
+  --status-good: #0ca30c;
+  --status-warning: #fab219;
+  --status-serious: #ec835a;
+  --status-critical: #d03b3b;
+  --status-info: #58a6d6;
+
+  /* delta positivo/negativo (texto de éxito oscuro de la referencia) */
+  --up: #0ca30c;
+  --down: #e66767;
+
+  /* tipografía */
+  --font: system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  --radius: 8px;
+  --radius-sm: 4px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+a {
+  color: var(--series-1);
+  text-decoration: none;
+}
+a:hover {
+  text-decoration: underline;
+}
+
+code,
+.num {
+  font-variant-numeric: tabular-nums;
+}

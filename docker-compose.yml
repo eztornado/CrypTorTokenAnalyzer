@@ -1,14 +1,19 @@
 # CryptorTokenAnalyzer — production stack, ready for Coolify.
 #
 # Coolify: create a "Docker Compose" resource from this repo — it builds the
-# `app` image, puts every service on its network and injects the environment
+# image, puts every service on its network and injects the environment
 # variables defined in the UI. Define secrets there (POSTGRES_PASSWORD,
 # CTA_COINGECKO_API_KEY, …); the `${VAR:-default}` values below are fallbacks
 # so the stack also runs with plain `docker compose up -d --build`.
 #
+#   app      scheduler daemon (collectors, scoring, security) — no UI
+#   web      read-only dashboard (FastAPI + React) on 8080 → attach the
+#            Coolify domain to THIS service and port
+#   postgres shared database
+#
 # No host port mappings on purpose: Coolify's reverse proxy owns the host.
-# `expose` only publishes inside the stack network (optional domain for the
-# health endpoint if you want a status page).
+# The dashboard has NO authentication by design — protect `web` at the proxy
+# (basic auth / IP allowlist) or keep it off the public internet.
 
 services:
   app:
@@ -43,6 +48,34 @@ services:
       timeout: 5s
       retries: 5
       start_period: 90s
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    init: true
+    command: ["python", "-m", "cta.web"]
+    environment:
+      CTA_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-cta}:${POSTGRES_PASSWORD:-change_me_now}@postgres:5432/${POSTGRES_DB:-cta}
+      # The stdlib health thread is daemon-only; /api/ready covers probes here.
+      CTA_HEALTH_PORT: "0"
+      CTA_WEB_PORT: "8080"
+      CTA_WEB_HOST: 0.0.0.0
+      TZ: ${TZ:-UTC}
+    expose:
+      - "8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      app:
+        condition: service_healthy  # app's entrypoint already created the schema
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8080/api/ready', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
 
   postgres:
     image: postgres:16-alpine

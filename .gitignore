@@ -12,3 +12,5 @@ data/raw/
 data/models/
 data/reports/
 .parquet/
+web/node_modules/
+web/dist/

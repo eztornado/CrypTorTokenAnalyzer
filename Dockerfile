@@ -1,6 +1,14 @@
 # syntax=docker/dockerfile:1
 
-# --- build stage: install the package (with the postgres driver) into a venv --
+# --- web-dist: build the React SPA -------------------------------------------
+FROM node:20-alpine AS web-dist
+WORKDIR /web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci
+COPY web/ ./
+RUN npm run build
+
+# --- build stage: install the package (postgres driver + web) into a venv ----
 FROM python:3.12-slim AS builder
 
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
@@ -12,7 +20,7 @@ COPY pyproject.toml README.md ./
 COPY src ./src
 RUN python -m venv /opt/venv \
     && /opt/venv/bin/pip install --upgrade pip \
-    && /opt/venv/bin/pip install ".[postgres]"
+    && /opt/venv/bin/pip install ".[postgres,web]"
 
 # --- runtime stage -----------------------------------------------------------
 FROM python:3.12-slim AS runtime
@@ -35,15 +43,17 @@ COPY --from=builder /opt/venv /opt/venv
 # Scoring calibration ships with the image and stays overridable:
 # mount a file/dir on /app/config to tune weights without rebuilding.
 COPY config ./config
+# Built dashboard SPA (served by the `web` compose service).
+COPY --from=web-dist /web/dist ./web/dist
 COPY --chmod=0755 docker/entrypoint.sh /usr/local/bin/cta-entrypoint
 
 USER cta
-EXPOSE 8000
+EXPOSE 8000 8080
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=90s --retries=5 \
     CMD ["python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/ready', timeout=4)"]
 
 ENTRYPOINT ["cta-entrypoint"]
-# Production default: the scheduler daemon. Override per service/deployment
-# (e.g. `cta scan` for a one-shot job).
+# Production default: the scheduler daemon. The compose `web` service overrides
+# this with `python -m cta.web` (dashboard on 8080).
 CMD ["cta", "daemon"]

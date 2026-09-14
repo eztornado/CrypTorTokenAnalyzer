@@ -74,23 +74,47 @@ Ejecuta todos los jobs en su intervalo (descubrimiento 5 min, mercado 15 min, se
 | `cta backtest` | Estado del dataset etiquetado + walk-forward |
 | `cta jobs` | Historial de ejecuciones |
 
+## Interfaz web (solo lectura)
+
+Panel informativo que replica la CLI en el navegador: ranking con sparklines, ficha de proyecto (sub-scores, histórico de score/precio/liquidez/TVL, seguridad con vetos, noticias, forecast), alertas y estado de los jobs.
+
+| Pieza | Dónde |
+|---|---|
+| API FastAPI (solo lectura, `GET /api/*`) | `src/cta/web/` — corre con `python -m cta.web` (puerto 8080) |
+| SPA React + TypeScript (Vite) | `web/` — `npm run dev` para desarrollo (proxy a 8080), `npm run build` para producción |
+| Servicio `web` en compose | misma imagen que el daemon, `command: python -m cta.web` |
+
+La web **no ejecuta nada**: lee la base de datos que escribe el daemon. Las acciones siguen en la CLI (`cta scan`, `cta run-job`, …).
+
+**Sin autenticación, por decisión de diseño**: solo publicas datos de investigación de solo lectura. Si expones el dominio, protégelo a nivel de proxy (basic auth / IP allowlist en Coolify) o déjalo solo en la red interna.
+
+Desarrollo local:
+
+```bash
+pip install -e ".[dev,web]"
+python -m cta.web &            # API en :8080
+cd web && npm ci && npm run dev  # UI en :5173 (proxy /api → 8080)
+```
+
+En Coolify, asocia el dominio al servicio **`web`, puerto 8080**.
+
 ## Despliegue en producción (Docker · Coolify)
 
 El repositorio trae todo lo necesario para correr dockerizado:
 
 | Pieza | Qué aporta |
 |---|---|
-| `Dockerfile` | Multi-stage (python:3.12-slim), usuario no-root, extra `postgres` incluido, `HEALTHCHECK` sobre el endpoint de salud y entrypoint que aplica el esquema antes de arrancar. |
+| `Dockerfile` | Multi-stage (node para el SPA + python:3.12-slim), usuario no-root, extras `postgres`+`web`, `HEALTHCHECK` y entrypoint que aplica el esquema antes de arrancar. |
 | `docker/entrypoint.sh` | Reintenta `cta init-db` hasta que Postgres responde (idempotente) y luego `exec` al proceso. |
-| `docker-compose.yml` | Stack de producción: `app` (daemon) + `postgres:16`, healthchecks, volúmenes nombrados y **sin puertos publicados al host** (el proxy de Coolify es quien expone). |
-| `GET /health`, `GET /ready` | Liveness y readiness (comprueba la base de datos) en `CTA_HEALTH_PORT` — lo consumen los healthchecks de Docker y Coolify. |
+| `docker-compose.yml` | Stack de producción: `app` (daemon) + `web` (dashboard, :8080) + `postgres:16`, healthchecks, volúmenes nombrados y **sin puertos publicados al host**. |
+| `GET /health`, `GET /ready` | Liveness y readiness del daemon en `CTA_HEALTH_PORT`; el dashboard expone `GET /api/ready`. |
 
 ### Desplegar en Coolify
 
-1. **New Resource → Docker Compose**, apuntando al repositorio (usa el `docker-compose.yml` de la raíz; Coolify construye la imagen de `app` y despliega `postgres` en su red).
+1. **New Resource → Docker Compose**, apuntando al repositorio (usa el `docker-compose.yml` de la raíz; Coolify construye la imagen y despliega `app`, `web` y `postgres` en su red).
 2. En **Environment Variables** define al menos `POSTGRES_PASSWORD` (el default `change_me_now` es solo para que compile el compose) y, opcionalmente, `CTA_COINGECKO_API_KEY`, `CTA_GITHUB_TOKEN`, `CTA_CRYPTOPANIC_API_KEY`, `CTA_CHAINS`, `CTA_INTERVAL_*`, `CTA_LOG_LEVEL`. Variables nuevas se aplican redeployando; no hace falta reconstruir nada más.
-3. Deploy. El daemon arranca, aplica el esquema y ejecuta los jobs en su intervalo. Coolify marca el contenedor sano cuando `GET /ready` responde 200 (base de datos accesible).
-4. Opcional: publica el puerto 8000 de `app` como dominio en Coolify para tener una página de estado (`/health`, `/ready`) — el daemon no sirve interfaz web.
+3. Deploy. El daemon arranca, aplica el esquema y ejecuta los jobs en su intervalo. Coolify marca los contenedores sanos cuando sus healthchecks responden.
+4. **Dominio**: asócialo al servicio `web`, puerto **8080** — ahí vive el dashboard (ver la caveat de auth más arriba).
 
 Operación desde Coolify (terminal del contenedor `app`):
 
